@@ -1,0 +1,32 @@
+Package: BRIDGE
+Title: Empirical Bayes Debiasing of Population GWAS Estimates Using Family-Based GWAS
+Version: 0.0.0.9000
+Authors@R:
+    person(given = "Jean",
+           family = "Morrison",
+           role = c("aut", "cre"),
+           email = "jvmorr@umich.edu")
+Description: Combines unbiased (for example, family-based) and biased (for example, population)
+    GWAS estimates of the same effects. The bias is modeled with Genetic Factor Analysis (GFA), and
+    the estimates are debiased by subtracting its posterior mean. Also provides LD score regression
+    for the genetic covariance of the debiased estimates, corrected for the residual bias.
+License: GPL (>= 3)
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.3
+Depends:
+    R (>= 4.1)
+Imports:
+    GFA (>= 1.0.0.0517),
+    flashier (>= 1.0.56),
+    ebnm,
+    stats,
+    utils
+Suggests:
+    testthat (>= 3.0.0),
+    MASS
+Remotes:
+    jean997/GFA@singletrait,
+    willwerscheid/flashier,
+    stephenslab/ebnm
+Config/testthat/edition: 3
