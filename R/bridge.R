@@ -251,10 +251,14 @@ print.bridge <- function(x, ...){
 }
 
 ## SURE factor for the posterior variance of b/tau, per trait and group (floored at 0.05).
+## If the posterior variance is zero for every variant in a trait x group (prior variance of b estimated at zero),
+## there is nothing to rescale and k = 1.
 sure_factor <- function(Z, h, V, groups){
   s <- (Z - h)^2 + 2*V - 1
   k <- sapply(seq_len(ncol(Z)), function(j){
-    (tapply(s[, j], groups, sum)/tapply(V[, j], groups, sum))[as.character(groups)]
+    sv <- tapply(V[, j], groups, sum)
+    kj <- ifelse(sv > 0, tapply(s[, j], groups, sum)/sv, 1)
+    kj[as.character(groups)]
   })
   pmax(matrix(k, nrow(Z)), 0.05)
 }
