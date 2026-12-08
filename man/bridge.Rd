@@ -20,6 +20,7 @@ bridge(
   n_ld_bins = 5,
   ld_bins = NULL,
   freeze_F = FALSE,
+  F_fixed = NULL,
   reest_posthoc_priors = TRUE,
   sure = TRUE,
   exact_pval = TRUE,
@@ -73,6 +74,11 @@ prior on the loadings (and the trait-specific variance) can depend on LD score. 
 the global estimate within each bin (if the global fit found none, each bin is fit with no multi-trait
 factors); the single-trait check is still run. If \code{FALSE} (the default), the factors are re-estimated
 within each bin, initialized at the global estimate, and new factors can be added.}
+
+\item{F_fixed}{Optional (experimental) matrix (traits by factors) of multi-trait factors for \eqn{b/\tau}.
+If given, the factors are fixed at \code{F_fixed} instead of estimated: the global fit and the LD-bin refits
+estimate only the loadings (and the single-trait factors), and \code{freeze_F} is ignored. Only the
+direction of each column matters.}
 
 \item{reest_posthoc_priors}{Only used if \code{whiten = TRUE}. If \code{TRUE} (the default), the priors on the
 signal loadings are re-estimated (point-normal) when computing the whitened posterior. If \code{FALSE},

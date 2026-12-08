@@ -39,6 +39,10 @@
 #' the global estimate within each bin (if the global fit found none, each bin is fit with no multi-trait
 #' factors); the single-trait check is still run. If \code{FALSE} (the default), the factors are re-estimated
 #' within each bin, initialized at the global estimate, and new factors can be added.
+#' @param F_fixed Optional (experimental) matrix (traits by factors) of multi-trait factors for \eqn{b/\tau}.
+#' If given, the factors are fixed at \code{F_fixed} instead of estimated: the global fit and the LD-bin refits
+#' estimate only the loadings (and the single-trait factors), and \code{freeze_F} is ignored. Only the
+#' direction of each column matters.
 #' @param reest_posthoc_priors Only used if \code{whiten = TRUE}. If \code{TRUE} (the default), the priors on the
 #' signal loadings are re-estimated (point-normal) when computing the whitened posterior. If \code{FALSE},
 #' they are fixed at their values in the GFA fit.
@@ -96,6 +100,7 @@ bridge <- function(beta_hat_ub, se_ub, beta_hat_b, se_b,
                    n_ld_bins = 5,
                    ld_bins = NULL,
                    freeze_F = FALSE,
+                   F_fixed = NULL,
                    reest_posthoc_priors = TRUE,
                    sure = TRUE,
                    exact_pval = TRUE,
@@ -158,7 +163,15 @@ bridge <- function(beta_hat_ub, se_ub, beta_hat_b, se_b,
   }
 
   ## ---- GFA fits ----
-  fit <- run(GFA::gfa_fit(Z_hat = Z_hat[fit_index, , drop = FALSE], R = R_Zhat, params = gfa_params))
+  if(!is.null(F_fixed)){
+    F_fixed <- as.matrix(F_fixed)
+    if(nrow(F_fixed) != nT) stop("F_fixed must have one row per trait.")
+    freeze_F <- TRUE
+    fit <- run(GFA::gfa_fit(Z_hat = Z_hat[fit_index, , drop = FALSE], R = R_Zhat, params = gfa_params,
+                            F_init = F_fixed, freeze_F = TRUE))
+  }else{
+    fit <- run(GFA::gfa_fit(Z_hat = Z_hat[fit_index, , drop = FALSE], R = R_Zhat, params = gfa_params))
+  }
   n_factors <- if(is.null(fit$F_hat)) 0 else ncol(fit$F_hat)
   if(ld_bin_refit){
     groups <- lapply(sort(unique(ld_bins)), function(k) which(ld_bins == k))
@@ -232,6 +245,7 @@ bridge <- function(beta_hat_ub, se_ub, beta_hat_b, se_b,
                  beta_hat_ub = beta_hat_ub, se_ub = se_ub, se_b = se_b,
                  groups = groups, posts = posts,
                  settings = list(whiten = whiten, ld_bin_refit = ld_bin_refit, freeze_F = freeze_F,
+                                 F_fixed = !is.null(F_fixed),
                                  reest_posthoc_priors = reest_posthoc_priors, sure = sure,
                                  exact_pval = exact_pval, nsamp = nsamp)),
             class = "bridge")
