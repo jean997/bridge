@@ -16,6 +16,7 @@ bridge_mash(
   N_ub = NULL,
   N_b = NULL,
   ld_bin_refit = NULL,
+  bin_grid = c("bin", "global"),
   ld_prior = c("none", "scale", "poisson"),
   poisson_control = list(),
   n_ld_bins = 5,
@@ -63,6 +64,10 @@ standardized scale.}
 keeping the covariance matrices and grid from the global fit. Requires \code{ld_scores} or \code{ld_bins}.
 Defaults to \code{TRUE} when \code{ld_prior = "none"} and must be \code{FALSE} otherwise.}
 
+\item{bin_grid}{With \code{ld_bin_refit = TRUE}, \code{"bin"} (the default) fits mash once in each LD bin, with
+the grid of scales chosen from the variants in that bin; \code{"global"} first fits mash to \code{fit_index}
+and then re-estimates only the mixture proportions in each bin, keeping that fit's grid.}
+
 \item{ld_prior}{How the prior depends on the LD score, instead of refitting in LD bins (see Details):
 \code{"none"} (the default), \code{"scale"} (prior covariance proportional to the LD score) or
 \code{"poisson"} (number of contributions Poisson with mean proportional to the LD score). The last two
@@ -106,7 +111,8 @@ mixture rather than the normal approximation (see Details). Requires \code{white
 \value{
 An object of class \code{c("bridge_mash", "bridge")} with the same elements as \code{\link{bridge}}
 (except \code{fit} and \code{fits_bin}, which are replaced by \code{mash_fit}, the global mash fit, and
-\code{g_bin}, the fitted prior used in each LD bin), plus \code{Ulist}, the covariance matrices, and \code{ld_fit}, the fitted LD-score-dependent prior
+\code{g_bin}, the fitted prior used in each LD bin; \code{mash_fit} is \code{NULL} with \code{ld_bin_refit = TRUE}
+and \code{bin_grid = "bin"}), plus \code{Ulist}, the covariance matrices, and \code{ld_fit}, the fitted LD-score-dependent prior
 (\code{NULL} if \code{ld_prior = "none"}; for \code{"poisson"}, \code{pi}, \code{lam} and \code{s2} for each
 covariance matrix, and \code{mash_fit} is \code{NULL}).
 }
@@ -119,9 +125,13 @@ with \eqn{h} the posterior mean of \eqn{b/\tau} under a mash prior fit to
 \eqn{R_{\hat Z}}.
 }
 \details{
-\strong{Fit.} The covariance matrices (canonical, plus data-driven if \code{data_driven = TRUE}) and the
-mixture proportions are estimated by \code{mashr::mash} from the variants in \code{fit_index}. With
-\code{ld_bin_refit = TRUE}, the proportions are then re-estimated on all variants in each LD-score bin.
+\strong{Fit.} The data-driven covariance matrices (if \code{data_driven = TRUE}) are estimated from the
+strong variants among \code{fit_index}. With \code{ld_bin_refit = FALSE}, the grid of scales and the
+mixture proportions are then estimated by \code{mashr::mash} from the variants in \code{fit_index}. With
+\code{ld_bin_refit = TRUE}, mash is fit to all variants in each LD-score bin with the same covariance
+matrices: with \code{bin_grid = "bin"} the grid and proportions are chosen in each bin; with
+\code{bin_grid = "global"} the grid comes from a fit to \code{fit_index} and only the proportions are
+re-estimated.
 
 \strong{LD-score-dependent priors.} With \code{ld_prior = "scale"}, the prior on \eqn{b_i/\tau_i} is
 \eqn{\pi_0\delta_0 + \sum_{l,k}\pi_{lk}N(0, \omega_l^2 s_iU_k)} with \eqn{s_i = \ell_i/\bar\ell}

@@ -26,6 +26,18 @@ test_that("bridge_mash runs with and without LD bins and returns consistent outp
   }
 })
 
+test_that("bin_grid = 'bin' chooses the grid in each LD bin and 'global' reuses the global grid", {
+  fb <- run_mash(ld_bin_refit = TRUE, bin_grid = "bin", exact_pval = FALSE)
+  fg <- run_mash(ld_bin_refit = TRUE, bin_grid = "global", exact_pval = FALSE)
+  expect_null(fb$mash_fit)
+  for(k in seq_along(fb$groups)){
+    data_k <- mashr::mash_set_data(Bhat = fb$Z_hat[fb$groups[[k]], ], Shat = 1, V = fb$R_Zhat)
+    expect_equal(fb$g_bin[[k]]$grid, mashr:::autoselect_grid(data_k, sqrt(2)))
+    expect_equal(fg$g_bin[[k]]$grid, fg$mash_fit$fitted_g$grid)
+    expect_equal(names(fb$g_bin[[k]]$Ulist), names(fb$Ulist))
+  }
+})
+
 test_that("exact p-values for a single-component posterior equal the normal approximation", {
   f <- run_mash(ld_bin_refit = FALSE, sure = FALSE)
   po <- f$posts[[1]]
