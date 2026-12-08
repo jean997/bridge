@@ -52,7 +52,8 @@ The Jacobian of \eqn{h} is computed by Tweedie's formula,
 \eqn{J_i = \mathrm{Cov}(b_i/\tau_i \mid \hat Z_i)R_{\hat Z}^{-1}}, with
 \eqn{\mathrm{Cov}(b_i/\tau_i \mid \hat Z_i) = MF\,\mathrm{diag}(\mathrm{Var}(L_i))F^\top M^\top + D - GD}
 from the whitened posterior. This ignores uncertainty in \eqn{F} and in the estimated priors.
-Requires \code{bridge(..., whiten = TRUE)}.}
+Requires \code{bridge(..., whiten = TRUE)}. For a \code{\link{bridge_mash}} fit,
+\eqn{\mathrm{Cov}(b_i/\tau_i \mid \hat Z_i)} is the covariance of the mash mixture posterior.}
 \item{\code{unbiased}}{\eqn{\hat\Sigma_{jk} = \hat G(U_j, U_k)}, for reference.}
 }
 The standard errors of \eqn{X} are the standard errors before the SURE correction (\code{fit$se_nosure}).

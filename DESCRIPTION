@@ -24,7 +24,8 @@ Imports:
     utils
 Suggests:
     testthat (>= 3.0.0),
-    MASS
+    MASS,
+    mashr
 Remotes:
     jean997/GFA@singletrait,
     willwerscheid/flashier,

@@ -31,7 +31,8 @@
 #' \eqn{J_i = \mathrm{Cov}(b_i/\tau_i \mid \hat Z_i)R_{\hat Z}^{-1}}, with
 #' \eqn{\mathrm{Cov}(b_i/\tau_i \mid \hat Z_i) = MF\,\mathrm{diag}(\mathrm{Var}(L_i))F^\top M^\top + D - GD}
 #' from the whitened posterior. This ignores uncertainty in \eqn{F} and in the estimated priors.
-#' Requires \code{bridge(..., whiten = TRUE)}.}
+#' Requires \code{bridge(..., whiten = TRUE)}. For a \code{\link{bridge_mash}} fit,
+#' \eqn{\mathrm{Cov}(b_i/\tau_i \mid \hat Z_i)} is the covariance of the mash mixture posterior.}
 #' \item{\code{unbiased}}{\eqn{\hat\Sigma_{jk} = \hat G(U_j, U_k)}, for reference.}
 #' }
 #' The standard errors of \eqn{X} are the standard errors before the SURE correction (\code{fit$se_nosure}).
@@ -49,8 +50,8 @@ bridge_ldsc <- function(fit, ld_scores, ld_size = NULL, method = c("cross_stein"
   n <- nrow(fit$est); nT <- ncol(fit$est)
   if(length(ld_scores) != n) stop("ld_scores must have one value per variant.")
   if(is.null(ld_size)) ld_size <- n
-  if(method == "cross_stein" && !fit$settings$whiten){
-    stop("method = 'cross_stein' requires a bridge fit with whiten = TRUE.")
+  if(method == "cross_stein" && !inherits(fit, "bridge_mash") && !fit$settings$whiten){
+    stop("method = 'cross_stein' requires a bridge fit with whiten = TRUE (or a bridge_mash fit).")
   }
   X <- unname(fit$est); sX <- unname(fit$se_nosure)
   U <- unname(fit$beta_hat_ub); sU <- unname(fit$se_ub)
@@ -107,6 +108,7 @@ stein_leak_fun <- function(fit){
   Rinv <- solve(fit$R_Zhat)
   a_b <- fit$se_b/fit$tau; a_ub <- fit$se_ub/fit$tau
   pieces <- lapply(fit$posts, function(po){
+    if(identical(po$type, "mash")) return(po) # mixture posterior from bridge_mash
     MF <- po$M %*% po$F_sig
     D <- diag(po$s2_theta, nrow = nT)
     list(MF = MF, P = Rinv %*% MF, C0R = (D - po$G %*% D) %*% Rinv, VL = po$L_var)
@@ -118,6 +120,17 @@ stein_leak_fun <- function(fit){
     for(g in seq_along(pieces)){
       ix <- fit$groups[[g]]; pc <- pieces[[g]]
       Wg <- W[ix, , drop = FALSE]
+      if(identical(pc$type, "mash")){
+        ## J_i = Cov(b_i | Zhat_i) R^{-1}; with Q = W R^{-1}, (Cov_i q_i)_j =
+        ## sum_c w_ic [(C_c q_i)_j + mu_icj (mu_ic . q_i)] - h_ij (h_i . q_i)
+        Q <- Wg %*% Rinv
+        s <- -pc$Y_pm[, j]*rowSums(pc$Y_pm*Q)
+        for(cc in seq_along(pc$mu)){
+          s <- s + pc$w[, cc]*(drop(Q %*% pc$C[[cc]][, j]) + pc$mu[[cc]][, j]*rowSums(pc$mu[[cc]]*Q))
+        }
+        S[ix] <- s
+        next
+      }
       s <- drop(Wg %*% pc$C0R[j, ])
       if(ncol(pc$VL) > 0) s <- s + rowSums(pc$VL * sweep(Wg %*% pc$P, 2, pc$MF[j, ], "*"))
       S[ix] <- s
