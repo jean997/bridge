@@ -15,3 +15,9 @@ sim_bridge_data <- function(n = 2000, nT = 4, seed = 1, s_ub = 0.02, s_b = 0.01,
        beta_hat_b = theta + b + E[, nT + (1:nT)], se_b = S[, nT + (1:nT)],
        theta = theta, b = b, R = R, R_E = R_E, ld_scores = runif(n, 1, 100))
 }
+
+## log density of N(0, S) at z
+mvtnorm_logd <- function(z, S){
+  cS <- chol(S)
+  -0.5*length(z)*log(2*pi) - sum(log(diag(cS))) - 0.5*sum(backsolve(cS, z, transpose = TRUE)^2)
+}

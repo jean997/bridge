@@ -108,7 +108,7 @@ stein_leak_fun <- function(fit){
   Rinv <- solve(fit$R_Zhat)
   a_b <- fit$se_b/fit$tau; a_ub <- fit$se_ub/fit$tau
   pieces <- lapply(fit$posts, function(po){
-    if(identical(po$type, "mash")) return(po) # mixture posterior from bridge_mash
+    if(identical(po$type, "mash") || identical(po$type, "ldmix")) return(po) # mixture posteriors from bridge_mash
     MF <- po$M %*% po$F_sig
     D <- diag(po$s2_theta, nrow = nT)
     list(MF = MF, P = Rinv %*% MF, C0R = (D - po$G %*% D) %*% Rinv, VL = po$L_var)
@@ -120,6 +120,10 @@ stein_leak_fun <- function(fit){
     for(g in seq_along(pieces)){
       ix <- fit$groups[[g]]; pc <- pieces[[g]]
       Wg <- W[ix, , drop = FALSE]
+      if(identical(pc$type, "ldmix")){
+        S[ix] <- ldmix_cov_q(pc, Wg %*% Rinv, j)
+        next
+      }
       if(identical(pc$type, "mash")){
         ## J_i = Cov(b_i | Zhat_i) R^{-1}; with Q = W R^{-1}, (Cov_i q_i)_j =
         ## sum_c w_ic [(C_c q_i)_j + mu_icj (mu_ic . q_i)] - h_ij (h_i . q_i)

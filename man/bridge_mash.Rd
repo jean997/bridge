@@ -15,7 +15,9 @@ bridge_mash(
   ld_size = NULL,
   N_ub = NULL,
   N_b = NULL,
-  ld_bin_refit = TRUE,
+  ld_bin_refit = NULL,
+  ld_prior = c("none", "scale", "poisson"),
+  poisson_control = list(),
   n_ld_bins = 5,
   ld_bins = NULL,
   data_driven = TRUE,
@@ -58,7 +60,16 @@ the median of \eqn{1/s^2} for each trait, which gives the correct intercepts if 
 standardized scale.}
 
 \item{ld_bin_refit}{If \code{TRUE}, the mash mixture proportions are re-estimated within each LD-score bin,
-keeping the covariance matrices and grid from the global fit. Requires \code{ld_scores} or \code{ld_bins}.}
+keeping the covariance matrices and grid from the global fit. Requires \code{ld_scores} or \code{ld_bins}.
+Defaults to \code{TRUE} when \code{ld_prior = "none"} and must be \code{FALSE} otherwise.}
+
+\item{ld_prior}{How the prior depends on the LD score, instead of refitting in LD bins (see Details):
+\code{"none"} (the default), \code{"scale"} (prior covariance proportional to the LD score) or
+\code{"poisson"} (number of contributions Poisson with mean proportional to the LD score). The last two
+require \code{ld_scores}.}
+
+\item{poisson_control}{List of options for fitting the \code{"poisson"} prior by EM: \code{maxiter} (500),
+\code{tol} (1e-6, change in the log likelihood per variant) and \code{m_max} (200, largest count).}
 
 \item{n_ld_bins}{Number of LD-score bins (quantile bins). Ignored if \code{ld_bins} is given.}
 
@@ -95,7 +106,9 @@ mixture rather than the normal approximation (see Details). Requires \code{white
 \value{
 An object of class \code{c("bridge_mash", "bridge")} with the same elements as \code{\link{bridge}}
 (except \code{fit} and \code{fits_bin}, which are replaced by \code{mash_fit}, the global mash fit, and
-\code{g_bin}, the fitted prior used in each LD bin).
+\code{g_bin}, the fitted prior used in each LD bin), plus \code{Ulist}, the covariance matrices, and \code{ld_fit}, the fitted LD-score-dependent prior
+(\code{NULL} if \code{ld_prior = "none"}; for \code{"poisson"}, \code{pi}, \code{lam} and \code{s2} for each
+covariance matrix, and \code{mash_fit} is \code{NULL}).
 }
 \description{
 Experimental alternative to \code{\link{bridge}} in which the bias is modeled with
@@ -109,6 +122,19 @@ with \eqn{h} the posterior mean of \eqn{b/\tau} under a mash prior fit to
 \strong{Fit.} The covariance matrices (canonical, plus data-driven if \code{data_driven = TRUE}) and the
 mixture proportions are estimated by \code{mashr::mash} from the variants in \code{fit_index}. With
 \code{ld_bin_refit = TRUE}, the proportions are then re-estimated on all variants in each LD-score bin.
+
+\strong{LD-score-dependent priors.} With \code{ld_prior = "scale"}, the prior on \eqn{b_i/\tau_i} is
+\eqn{\pi_0\delta_0 + \sum_{l,k}\pi_{lk}N(0, \omega_l^2 s_iU_k)} with \eqn{s_i = \ell_i/\bar\ell}
+(\eqn{\bar\ell} the mean LD score of \code{fit_index}). It is fit by \code{mashr::mash} on
+\eqn{\hat Z_i/\sqrt{s_i}} with standard errors \eqn{1/\sqrt{s_i}} (the data-driven covariance matrices are
+also estimated on this scale). The mixture proportions are shared, so only the scale depends on the LD score.
+With \code{ld_prior = "poisson"}, \eqn{b_i/\tau_i \mid k, m \sim N(0, m s^2_kU_k)},
+\eqn{m \sim \mathrm{Poisson}(\lambda_k\ell_i)} and \eqn{P(k) = \pi_k}: each variant has one covariance type
+and tags a number of contributions that grows with its LD score, so the proportion of zero effects
+(\eqn{\sum_k\pi_ke^{-\lambda_k\ell_i}}) and the shape of the mixture also change with the LD score. The
+covariance matrices are chosen as for \code{ld_prior = "none"}, and \eqn{(\pi_k, \lambda_k, s^2_k)} are fit
+by EM on \code{fit_index}. In both cases the prior is fit once and applied to all variants; the posterior is
+still an exact mixture of normals.
 
 \strong{Posterior.} The prior on \eqn{b_i/\tau_i} is \eqn{\sum_k \pi_k N(0, U_k)} and the noise is
 \eqn{N(0, R_{\hat Z})}, so the posterior is a mixture of normals with weights

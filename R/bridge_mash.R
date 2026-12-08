@@ -10,6 +10,13 @@
 #' @inheritParams bridge
 #' @param ld_bin_refit If \code{TRUE}, the mash mixture proportions are re-estimated within each LD-score bin,
 #' keeping the covariance matrices and grid from the global fit. Requires \code{ld_scores} or \code{ld_bins}.
+#' Defaults to \code{TRUE} when \code{ld_prior = "none"} and must be \code{FALSE} otherwise.
+#' @param ld_prior How the prior depends on the LD score, instead of refitting in LD bins (see Details):
+#' \code{"none"} (the default), \code{"scale"} (prior covariance proportional to the LD score) or
+#' \code{"poisson"} (number of contributions Poisson with mean proportional to the LD score). The last two
+#' require \code{ld_scores}.
+#' @param poisson_control List of options for fitting the \code{"poisson"} prior by EM: \code{maxiter} (500),
+#' \code{tol} (1e-6, change in the log likelihood per variant) and \code{m_max} (200, largest count).
 #' @param data_driven If \code{TRUE} (the default), data-driven covariance matrices (PCA followed by extreme
 #' deconvolution, fit to the "strong" variants among \code{fit_index}) are added to the canonical ones.
 #' @param Ulist Optional named list of additional covariance matrices (traits by traits) for \eqn{b/\tau}, for
@@ -28,6 +35,19 @@
 #' mixture proportions are estimated by \code{mashr::mash} from the variants in \code{fit_index}. With
 #' \code{ld_bin_refit = TRUE}, the proportions are then re-estimated on all variants in each LD-score bin.
 #'
+#' \strong{LD-score-dependent priors.} With \code{ld_prior = "scale"}, the prior on \eqn{b_i/\tau_i} is
+#' \eqn{\pi_0\delta_0 + \sum_{l,k}\pi_{lk}N(0, \omega_l^2 s_iU_k)} with \eqn{s_i = \ell_i/\bar\ell}
+#' (\eqn{\bar\ell} the mean LD score of \code{fit_index}). It is fit by \code{mashr::mash} on
+#' \eqn{\hat Z_i/\sqrt{s_i}} with standard errors \eqn{1/\sqrt{s_i}} (the data-driven covariance matrices are
+#' also estimated on this scale). The mixture proportions are shared, so only the scale depends on the LD score.
+#' With \code{ld_prior = "poisson"}, \eqn{b_i/\tau_i \mid k, m \sim N(0, m s^2_kU_k)},
+#' \eqn{m \sim \mathrm{Poisson}(\lambda_k\ell_i)} and \eqn{P(k) = \pi_k}: each variant has one covariance type
+#' and tags a number of contributions that grows with its LD score, so the proportion of zero effects
+#' (\eqn{\sum_k\pi_ke^{-\lambda_k\ell_i}}) and the shape of the mixture also change with the LD score. The
+#' covariance matrices are chosen as for \code{ld_prior = "none"}, and \eqn{(\pi_k, \lambda_k, s^2_k)} are fit
+#' by EM on \code{fit_index}. In both cases the prior is fit once and applied to all variants; the posterior is
+#' still an exact mixture of normals.
+#'
 #' \strong{Posterior.} The prior on \eqn{b_i/\tau_i} is \eqn{\sum_k \pi_k N(0, U_k)} and the noise is
 #' \eqn{N(0, R_{\hat Z})}, so the posterior is a mixture of normals with weights
 #' \eqn{w_{ik} \propto \pi_k N(\hat Z_i; 0, U_k + R_{\hat Z})}, means \eqn{A_k\hat Z_i} and covariances
@@ -43,7 +63,9 @@
 #'
 #' @return An object of class \code{c("bridge_mash", "bridge")} with the same elements as \code{\link{bridge}}
 #' (except \code{fit} and \code{fits_bin}, which are replaced by \code{mash_fit}, the global mash fit, and
-#' \code{g_bin}, the fitted prior used in each LD bin).
+#' \code{g_bin}, the fitted prior used in each LD bin), plus \code{Ulist}, the covariance matrices, and \code{ld_fit}, the fitted LD-score-dependent prior
+#' (\code{NULL} if \code{ld_prior = "none"}; for \code{"poisson"}, \code{pi}, \code{lam} and \code{s2} for each
+#' covariance matrix, and \code{mash_fit} is \code{NULL}).
 #' @export
 bridge_mash <- function(beta_hat_ub, se_ub, beta_hat_b, se_b,
                         R = NULL,
@@ -51,7 +73,9 @@ bridge_mash <- function(beta_hat_ub, se_ub, beta_hat_b, se_b,
                         ld_scores = NULL,
                         ld_size = NULL,
                         N_ub = NULL, N_b = NULL,
-                        ld_bin_refit = TRUE,
+                        ld_bin_refit = NULL,
+                        ld_prior = c("none", "scale", "poisson"),
+                        poisson_control = list(),
                         n_ld_bins = 5,
                         ld_bins = NULL,
                         data_driven = TRUE,
@@ -73,6 +97,11 @@ bridge_mash <- function(beta_hat_ub, se_ub, beta_hat_b, se_b,
   }
   if(any(!is.finite(c(beta_hat_ub, beta_hat_b, se_ub, se_b)))) stop("Missing or infinite values are not supported.")
   if(!is.null(ld_scores) && length(ld_scores) != n) stop("ld_scores must have one value per variant.")
+  ld_prior <- match.arg(ld_prior)
+  if(is.null(ld_bin_refit)) ld_bin_refit <- ld_prior == "none"
+  if(ld_bin_refit && ld_prior != "none") stop("ld_bin_refit = TRUE cannot be combined with ld_prior = '", ld_prior, "'.")
+  if(ld_prior != "none" && is.null(ld_scores)) stop("ld_prior = '", ld_prior, "' requires ld_scores.")
+  pc <- utils::modifyList(list(maxiter = 500, tol = 1e-6, m_max = 200), poisson_control)
   if(ld_bin_refit && is.null(ld_scores) && is.null(ld_bins)) stop("ld_bin_refit = TRUE requires ld_scores or ld_bins.")
   if(is.null(fit_index)){
     message("fit_index not given: all variants are used to fit the mash model. ",
@@ -116,7 +145,13 @@ bridge_mash <- function(beta_hat_ub, se_ub, beta_hat_b, se_b,
   }
 
   ## ---- mash fit on fit_index ----
-  mdat <- function(ix) mashr::mash_set_data(Bhat = Z_hat[ix, , drop = FALSE], Shat = 1, V = R_Zhat)
+  ## with ld_prior = "scale", mash is fit to Z_i/sqrt(s_i) with standard errors 1/sqrt(s_i), s_i = l_i/lbar
+  ell_ref <- if(is.null(ld_scores)) NULL else mean(ld_scores[fit_index])
+  mdat <- function(ix){
+    if(ld_prior != "scale") return(mashr::mash_set_data(Bhat = Z_hat[ix, , drop = FALSE], Shat = 1, V = R_Zhat))
+    sc <- sqrt(ld_scores[ix]/ell_ref)
+    mashr::mash_set_data(Bhat = Z_hat[ix, , drop = FALSE]/sc, Shat = matrix(1/sc, length(ix), nT), V = R_Zhat)
+  }
   data_fit <- mdat(fit_index)
   U_user <- Ulist
   if(!is.null(U_user)){
@@ -139,10 +174,22 @@ bridge_mash <- function(beta_hat_ub, se_ub, beta_hat_b, se_b,
       message("Only ", n_strong, " strong variants; using canonical covariance matrices only.")
     }
   }
-  mash_fit <- run(mashr::mash(data_fit, Ulist = Ulist, outputlevel = 1, verbose = FALSE))
-  g <- mash_fit$fitted_g
+  ld_fit <- NULL; mash_fit <- NULL
+  if(ld_prior == "poisson"){
+    ld_fit <- run(fit_ld_poisson(Z_hat[fit_index, , drop = FALSE], ld_scores[fit_index], Ulist, R_Zhat,
+                                 maxiter = pc$maxiter, tol = pc$tol, m_max = pc$m_max, pi_thresh = pi_thresh,
+                                 verbose = verbose))
+    if(!ld_fit$converged) warning("EM for the poisson prior did not converge in ", pc$maxiter, " iterations.")
+  }else{
+    mash_fit <- run(mashr::mash(data_fit, Ulist = Ulist, outputlevel = 1, verbose = FALSE))
+    g <- mash_fit$fitted_g
+    if(ld_prior == "scale") ld_fit <- ldmix_scale_spec(g, R_Zhat, ell_ref, pi_thresh)
+  }
 
-  if(ld_bin_refit){
+  if(ld_prior != "none"){
+    groups <- list(seq_len(n))
+    g_bin <- list(if(ld_prior == "scale") g else NULL)
+  }else if(ld_bin_refit){
     groups <- lapply(sort(unique(ld_bins)), function(k) which(ld_bins == k))
     g_bin <- lapply(groups, function(ix){
       run(mashr::mash(mdat(ix), g = g, fixg = FALSE, outputlevel = 1, verbose = FALSE))$fitted_g
@@ -153,9 +200,10 @@ bridge_mash <- function(beta_hat_ub, se_ub, beta_hat_b, se_b,
   }
 
   ## ---- posterior of b/tau ----
-  posts <- lapply(seq_along(groups), function(k){
-    mash_posterior(Z_hat[groups[[k]], , drop = FALSE], g_bin[[k]], R_Zhat, pi_thresh = pi_thresh)
-  })
+  posts <- if(ld_prior != "none") list(ldmix_posterior(Z_hat, ld_fit, ld_scores)) else
+    lapply(seq_along(groups), function(k){
+      mash_posterior(Z_hat[groups[[k]], , drop = FALSE], g_bin[[k]], R_Zhat, pi_thresh = pi_thresh)
+    })
   h <- V_h <- matrix(0, n, nT)
   for(k in seq_along(groups)){
     h[groups[[k]], ] <- posts[[k]]$Y_pm
@@ -177,7 +225,8 @@ bridge_mash <- function(beta_hat_ub, se_ub, beta_hat_b, se_b,
     p_exact <- matrix(NA_real_, n, nT)
     for(k in seq_along(groups)){
       ix <- groups[[k]]
-      p_exact[ix, ] <- exact_pvalues_mash(t = est[ix, , drop = FALSE], post = posts[[k]],
+      pfun <- if(identical(posts[[k]]$type, "ldmix")) ldmix_exact_pvalues else exact_pvalues_mash
+      p_exact[ix, ] <- pfun(t = est[ix, , drop = FALSE], post = posts[[k]],
                                           at = a[ix, , drop = FALSE]*tau[ix, , drop = FALSE],
                                           v_eps = v_eps[ix, , drop = FALSE], k = ksure[ix, , drop = FALSE])
     }
@@ -188,11 +237,11 @@ bridge_mash <- function(beta_hat_ub, se_ub, beta_hat_b, se_b,
   structure(list(est = setdn(est), se = setdn(se), z = setdn(est/se), p = setdn(p), p_exact = setdn(p_exact),
                  se_nosure = setdn(sqrt(v)), sure_k = setdn(ksure),
                  alpha_star = alpha_star, tau = tau, h = h, V_h = V_h, Z_hat = Z_hat,
-                 R = R, R_Zhat = R_Zhat, mash_fit = mash_fit, g_bin = g_bin, ld_bin = ld_bins,
-                 n_strong = n_strong, n_components = sapply(posts, function(po) length(po$mu)),
+                 R = R, R_Zhat = R_Zhat, mash_fit = mash_fit, g_bin = g_bin, Ulist = Ulist, ld_fit = ld_fit, ld_bin = ld_bins,
+                 n_strong = n_strong, n_components = sapply(posts, function(po) if(identical(po$type, "ldmix")) po$n_comp else length(po$mu)),
                  beta_hat_ub = beta_hat_ub, se_ub = se_ub, se_b = se_b,
                  groups = groups, posts = posts,
-                 settings = list(bias_model = "mash", whiten = NA, ld_bin_refit = ld_bin_refit,
+                 settings = list(bias_model = "mash", whiten = NA, ld_bin_refit = ld_bin_refit, ld_prior = ld_prior,
                                  data_driven = data_driven, canonical = canonical, n_user = length(U_user),
                                  sure = sure, exact_pval = exact_pval)),
             class = c("bridge_mash", "bridge"))
@@ -202,9 +251,15 @@ bridge_mash <- function(beta_hat_ub, se_ub, beta_hat_b, se_b,
 print.bridge_mash <- function(x, ...){
   s <- x$settings
   cat("BRIDGE fit with a mash model for the bias (experimental):", nrow(x$est), "variants,", ncol(x$est), "traits\n")
-  cat("  covariance matrices:", length(x$mash_fit$fitted_g$Ulist),
+  nU <- length(x$Ulist)
+  cat("  covariance matrices:", nU,
       if(s$data_driven) paste0("(canonical + data-driven from ", x$n_strong, " strong variants)") else "(canonical)", "\n")
   cat("  mixture proportions re-estimated in LD bins:", s$ld_bin_refit, "\n")
+  if(!is.null(s$ld_prior) && s$ld_prior != "none") cat("  LD-score-dependent prior:", s$ld_prior, "\n")
+  if(identical(s$ld_prior, "poisson")){
+    kk <- which(x$ld_fit$pi > 0)
+    cat("  poisson prior (pi, lam, s2) for", length(kk), "covariance matrices with non-zero weight\n")
+  }
   cat("  posterior components kept:", paste(x$n_components, collapse = ", "), "\n")
   cat("  SURE:", s$sure, "  exact p-values:", s$exact_pval, "\n")
   invisible(x)
